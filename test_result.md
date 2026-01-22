@@ -194,9 +194,7 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "Chat API with Gemini AI"
-    - "Chat API with Image Analysis"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -204,3 +202,5 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "MVP implemented with study timer, AI assistant with Gemini, and points system. Backend chat API works with text. Please test image analysis capability with base64 images. Read /app/image_testing.md for image testing guidelines."
+  - agent: "testing"
+    message: "BACKEND TESTING COMPLETE: All API endpoints tested successfully. Fixed critical bug in image API (image_contents -> file_contents parameter). Health endpoints working (GET /api/, GET /api/health). Chat API working for both text and image analysis with Gemini 2.5-flash. All high priority backend tasks are now working. Ready for main agent to summarize and finish."
