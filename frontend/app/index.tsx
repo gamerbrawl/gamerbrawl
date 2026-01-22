@@ -67,17 +67,17 @@ export default function StudyTimer() {
     };
   }, [isStudying]);
 
-  // Check for points every second
+  // Check for points every 20 minutes (1200 seconds)
   useEffect(() => {
-    const currentHours = Math.floor(seconds / 3600);
-    if (currentHours > lastPointsAwarded) {
+    const currentPeriods = Math.floor(seconds / 1200); // 20 minutes = 1200 seconds
+    if (currentPeriods > lastPointsAwarded) {
       const newPoints = points + 10;
       setPoints(newPoints);
-      setLastPointsAwarded(currentHours);
+      setLastPointsAwarded(currentPeriods);
       savePoints(newPoints);
       Alert.alert(
         '🎉 Complimenti!',
-        `Hai guadagnato 10 punti! Totale: ${newPoints} punti`,
+        `Hai studiato 20 minuti! +10 punti!\nTotale: ${newPoints} punti`,
         [{ text: 'OK' }]
       );
     }
