@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
 const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
+const MAX_IMAGES = 20;
 
 // Compress image to reduce size (for web)
 const compressImage = (base64: string, maxWidth: number = 800): Promise<string> => {
@@ -47,37 +48,51 @@ const compressImage = (base64: string, maxWidth: number = 800): Promise<string> 
   });
 };
 
-// Web file input helper with compression
-const pickImageWeb = (): Promise<string | null> => {
+// Web file input helper with compression - supports multiple files
+const pickImagesWeb = (maxCount: number): Promise<string[]> => {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/jpeg,image/png,image/webp';
+    input.multiple = true;
     input.onchange = async (e: any) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        // Check file size (max 10MB)
+      const files = Array.from(e.target.files || []) as File[];
+      if (files.length === 0) {
+        resolve([]);
+        return;
+      }
+      
+      if (files.length > maxCount) {
+        alert(`Puoi selezionare massimo ${maxCount} immagini.`);
+        resolve([]);
+        return;
+      }
+      
+      const images: string[] = [];
+      
+      for (const file of files) {
+        // Check file size (max 10MB each)
         if (file.size > 10 * 1024 * 1024) {
-          alert('Immagine troppo grande. Massimo 10MB.');
-          resolve(null);
-          return;
+          alert(`L'immagine "${file.name}" è troppo grande (max 10MB). Saltata.`);
+          continue;
         }
         
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const base64 = reader.result as string;
-          // Compress the image
+        try {
+          const base64 = await new Promise<string>((res, rej) => {
+            const reader = new FileReader();
+            reader.onload = () => res(reader.result as string);
+            reader.onerror = () => rej(new Error('Read error'));
+            reader.readAsDataURL(file);
+          });
+          
           const compressed = await compressImage(base64);
-          resolve(compressed);
-        };
-        reader.onerror = () => {
-          alert('Errore nel caricamento dell\'immagine');
-          resolve(null);
-        };
-        reader.readAsDataURL(file);
-      } else {
-        resolve(null);
+          images.push(compressed);
+        } catch (err) {
+          console.error('Error processing image:', err);
+        }
       }
+      
+      resolve(images);
     };
     input.click();
   });
