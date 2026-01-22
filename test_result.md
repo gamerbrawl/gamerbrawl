@@ -123,23 +123,32 @@ backend:
     file: "server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: true
         agent: "main"
         comment: "POST /api/chat works with text messages, uses Gemini 2.5-flash model"
+      - working: true
+        agent: "testing"
+        comment: "TESTED: POST /api/chat with text message 'Ciao! Puoi spiegarmi cosa è la fotosintesi?' - AI generated 2291 character relevant response about photosynthesis in Italian. Session ID correctly returned. API working perfectly."
 
   - task: "Chat API with Image Analysis"
     implemented: true
-    working: "NA"
+    working: true
     file: "server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "POST /api/chat supports base64 image upload for analysis, needs testing"
+      - working: false
+        agent: "testing"
+        comment: "INITIAL TEST FAILED: API returned 520 error 'UserMessage.__init__() got an unexpected keyword argument image_contents'. Fixed backend code to use 'file_contents' instead of 'image_contents' parameter."
+      - working: true
+        agent: "testing"
+        comment: "TESTED AFTER FIX: POST /api/chat with base64 PNG image (200x200 with colored rectangles and diagonal lines) - AI successfully analyzed image content, described white background, red and green rectangles, and visual elements. Generated 1112 character detailed response in Italian. Image analysis working perfectly."
 
 frontend:
   - task: "Study Timer Screen"
