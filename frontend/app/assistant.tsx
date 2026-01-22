@@ -381,29 +381,46 @@ export default function Assistant() {
           {isLoading && (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color="#6366F1" />
-              <Text style={styles.loadingText}>Sto pensando...</Text>
+              <Text style={styles.loadingText}>Sto analizzando{selectedImages.length > 1 ? ` ${selectedImages.length} immagini` : ''}...</Text>
             </View>
           )}
         </ScrollView>
 
-        {/* Selected Image Preview */}
-        {selectedImage && (
+        {/* Selected Images Preview */}
+        {selectedImages.length > 0 && (
           <View style={styles.imagePreviewContainer}>
-            <Image
-              source={{ uri: selectedImage }}
-              style={styles.imagePreview}
-              resizeMode="cover"
-            />
-            <TouchableOpacity style={styles.removeImageButton} onPress={removeImage}>
-              <Ionicons name="close-circle" size={24} color="#EF4444" />
-            </TouchableOpacity>
+            <View style={styles.imagePreviewHeader}>
+              <Text style={styles.imagePreviewTitle}>{selectedImages.length}/{MAX_IMAGES} immagini</Text>
+              <TouchableOpacity onPress={clearAllImages}>
+                <Text style={styles.clearAllText}>Rimuovi tutte</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.imagePreviewScroll}>
+              {selectedImages.map((img, index) => (
+                <View key={index} style={styles.imagePreviewItem}>
+                  <Image
+                    source={{ uri: img }}
+                    style={styles.imagePreview}
+                    resizeMode="cover"
+                  />
+                  <TouchableOpacity style={styles.removeImageButton} onPress={() => removeImage(index)}>
+                    <Ionicons name="close-circle" size={20} color="#EF4444" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
           </View>
         )}
 
         {/* Input Area */}
         <View style={styles.inputContainer}>
           <TouchableOpacity style={styles.attachButton} onPress={showImageOptions}>
-            <Ionicons name={Platform.OS === 'web' ? 'image' : 'camera'} size={24} color="#6366F1" />
+            <Ionicons name={Platform.OS === 'web' ? 'images' : 'camera'} size={24} color="#6366F1" />
+            {selectedImages.length > 0 && (
+              <View style={styles.imageBadge}>
+                <Text style={styles.imageBadgeText}>{selectedImages.length}</Text>
+              </View>
+            )}
           </TouchableOpacity>
           <TextInput
             style={styles.input}
@@ -417,15 +434,15 @@ export default function Assistant() {
           <TouchableOpacity
             style={[
               styles.sendButton,
-              (!inputText.trim() && !selectedImage) && styles.sendButtonDisabled,
+              (!inputText.trim() && selectedImages.length === 0) && styles.sendButtonDisabled,
             ]}
             onPress={sendMessage}
-            disabled={(!inputText.trim() && !selectedImage) || isLoading}
+            disabled={(!inputText.trim() && selectedImages.length === 0) || isLoading}
           >
             <Ionicons
               name="send"
               size={20}
-              color={(!inputText.trim() && !selectedImage) ? '#6B7280' : '#FFFFFF'}
+              color={(!inputText.trim() && selectedImages.length === 0) ? '#6B7280' : '#FFFFFF'}
             />
           </TouchableOpacity>
         </View>
