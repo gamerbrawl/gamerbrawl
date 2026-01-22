@@ -165,16 +165,24 @@ export default function Assistant() {
         base64: true,
       });
 
-      if (!result.canceled && result.assets[0].base64) {
-        setSelectedImage(`data:image/jpeg;base64,${result.assets[0].base64}`);
+      if (!result.canceled && result.assets.length > 0) {
+        const newImages = result.assets
+          .filter(asset => asset.base64)
+          .map(asset => `data:image/jpeg;base64,${asset.base64}`);
+        setSelectedImages(prev => [...prev, ...newImages].slice(0, MAX_IMAGES));
       }
     } catch (error) {
-      console.error('Error picking image:', error);
-      Alert.alert('Errore', 'Impossibile selezionare l\'immagine. Riprova con un\'altra immagine.');
+      console.error('Error picking images:', error);
+      Alert.alert('Errore', 'Impossibile selezionare le immagini. Riprova.');
     }
   };
 
   const takePhoto = async () => {
+    if (selectedImages.length >= MAX_IMAGES) {
+      Alert.alert('Limite raggiunto', `Puoi selezionare massimo ${MAX_IMAGES} immagini.`);
+      return;
+    }
+
     try {
       // Camera not available on web
       if (Platform.OS === 'web') {
@@ -189,12 +197,12 @@ export default function Assistant() {
 
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
-        quality: 0.5, // Lower quality for smaller file size
+        quality: 0.5,
         base64: true,
       });
 
       if (!result.canceled && result.assets[0].base64) {
-        setSelectedImage(`data:image/jpeg;base64,${result.assets[0].base64}`);
+        setSelectedImages(prev => [...prev, `data:image/jpeg;base64,${result.assets[0].base64}`].slice(0, MAX_IMAGES));
       }
     } catch (error) {
       console.error('Error taking photo:', error);
@@ -202,19 +210,23 @@ export default function Assistant() {
     }
   };
 
-  const removeImage = () => {
-    setSelectedImage(null);
+  const removeImage = (index: number) => {
+    setSelectedImages(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const clearAllImages = () => {
+    setSelectedImages([]);
   };
 
   const sendMessage = async () => {
-    if (!inputText.trim() && !selectedImage) return;
+    if (!inputText.trim() && selectedImages.length === 0) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
-      content: inputText.trim() || (selectedImage ? 'Analizza questa immagine' : ''),
+      content: inputText.trim() || (selectedImages.length > 0 ? `Analizza ${selectedImages.length === 1 ? 'questa immagine' : 'queste ' + selectedImages.length + ' immagini'}` : ''),
       timestamp: new Date(),
-      image: selectedImage || undefined,
+      images: selectedImages.length > 0 ? [...selectedImages] : undefined,
     };
 
     setMessages(prev => [...prev, userMessage]);
