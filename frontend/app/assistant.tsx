@@ -117,7 +117,7 @@ export default function Assistant() {
   ]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [sessionId] = useState(() => `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
   
   const scrollViewRef = useRef<ScrollView>(null);
@@ -138,23 +138,30 @@ export default function Assistant() {
     }
   };
 
-  const pickImage = async () => {
+  const pickImages = async () => {
+    const remainingSlots = MAX_IMAGES - selectedImages.length;
+    if (remainingSlots <= 0) {
+      Alert.alert('Limite raggiunto', `Puoi selezionare massimo ${MAX_IMAGES} immagini.`);
+      return;
+    }
+
     try {
       // Use web file picker on web platform
       if (Platform.OS === 'web') {
-        const imageData = await pickImageWeb();
-        if (imageData) {
-          setSelectedImage(imageData);
-          console.log('Image loaded, size:', Math.round(imageData.length / 1024), 'KB');
+        const newImages = await pickImagesWeb(remainingSlots);
+        if (newImages.length > 0) {
+          setSelectedImages(prev => [...prev, ...newImages].slice(0, MAX_IMAGES));
+          console.log('Images loaded:', newImages.length);
         }
         return;
       }
 
-      // Use native image picker on mobile
+      // Use native image picker on mobile (multiple selection)
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.5, // Lower quality for smaller file size
+        allowsMultipleSelection: true,
+        selectionLimit: remainingSlots,
+        quality: 0.5,
         base64: true,
       });
 
