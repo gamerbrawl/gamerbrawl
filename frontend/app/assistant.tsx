@@ -202,6 +202,10 @@ export default function Assistant() {
     setIsLoading(true);
 
     try {
+      // Create abort controller for timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout
+
       const response = await fetch(`${API_URL}/api/chat`, {
         method: 'POST',
         headers: {
@@ -212,10 +216,14 @@ export default function Assistant() {
           session_id: sessionId,
           image_base64: imageToSend || null,
         }),
+        signal: controller.signal,
       });
 
+      clearTimeout(timeoutId);
+
       if (!response.ok) {
-        throw new Error('Network response was not ok');
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.detail || `Errore server: ${response.status}`);
       }
 
       const data = await response.json();
@@ -228,12 +236,20 @@ export default function Assistant() {
       };
 
       setMessages(prev => [...prev, assistantMessage]);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error sending message:', error);
+      let errorText = 'Mi dispiace, si è verificato un errore. Riprova più tardi.';
+      
+      if (error.name === 'AbortError') {
+        errorText = 'La richiesta ha impiegato troppo tempo. Riprova con un\'immagine più piccola o una domanda più semplice.';
+      } else if (error.message) {
+        errorText = `Errore: ${error.message}`;
+      }
+      
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: 'Mi dispiace, si è verificato un errore. Riprova più tardi.',
+        content: errorText,
         timestamp: new Date(),
       };
       setMessages(prev => [...prev, errorMessage]);
