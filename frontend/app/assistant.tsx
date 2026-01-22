@@ -231,14 +231,15 @@ export default function Assistant() {
 
     setMessages(prev => [...prev, userMessage]);
     setInputText('');
-    const imageToSend = selectedImage;
-    setSelectedImage(null);
+    const imagesToSend = [...selectedImages];
+    setSelectedImages([]);
     setIsLoading(true);
 
     try {
-      // Create abort controller for timeout
+      // Create abort controller for timeout (longer for multiple images)
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout
+      const timeoutMs = 60000 + (imagesToSend.length * 10000); // Base 60s + 10s per image
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
       const response = await fetch(`${API_URL}/api/chat`, {
         method: 'POST',
@@ -248,7 +249,7 @@ export default function Assistant() {
         body: JSON.stringify({
           message: userMessage.content,
           session_id: sessionId,
-          image_base64: imageToSend || null,
+          images_base64: imagesToSend.length > 0 ? imagesToSend : null,
         }),
         signal: controller.signal,
       });
@@ -275,7 +276,7 @@ export default function Assistant() {
       let errorText = 'Mi dispiace, si è verificato un errore. Riprova più tardi.';
       
       if (error.name === 'AbortError') {
-        errorText = 'La richiesta ha impiegato troppo tempo. Riprova con un\'immagine più piccola o una domanda più semplice.';
+        errorText = 'La richiesta ha impiegato troppo tempo. Riprova con meno immagini o una domanda più semplice.';
       } else if (error.message) {
         errorText = `Errore: ${error.message}`;
       }
