@@ -103,7 +103,7 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
-  image?: string; // Base64 image
+  images?: string[]; // Multiple Base64 images
 }
 
 export default function Assistant() {
@@ -111,7 +111,7 @@ export default function Assistant() {
     {
       id: '1',
       role: 'assistant',
-      content: 'Ciao! Sono il tuo assistente di studio. Posso aiutarti a:\n\n• Rispondere a domande su qualsiasi argomento\n• Fare riassunti di testi e immagini\n• Spiegare concetti difficili\n• Creare quiz di ripasso\n\nCome posso aiutarti oggi?',
+      content: 'Ciao! Sono il tuo assistente di studio. Posso aiutarti a:\n\n• Rispondere a domande su qualsiasi argomento\n• Fare riassunti di testi e immagini (fino a 20 foto!)\n• Spiegare concetti difficili\n• Creare quiz di ripasso\n\nCome posso aiutarti oggi?',
       timestamp: new Date(),
     },
   ]);
