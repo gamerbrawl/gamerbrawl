@@ -1,0 +1,70 @@
+diff --git a/backend/server.py b/backend/server.py
+index 62a6cdd..3e58da5 100644
+--- a/backend/server.py
++++ b/backend/server.py
+@@ -91,7 +91,7 @@ Rispondi sempre in italiano in modo chiaro e utile."""
+             image_content = ImageContent(image_base64=image_data)
+             user_message = UserMessage(
+                 text=request.message or "Analizza questa immagine e fammi un riassunto del contenuto.",
+-                image_contents=[image_content]
++                file_contents=[image_content]
+             )
+         else:
+             user_message = UserMessage(text=request.message)
+diff --git a/test_result.md b/test_result.md
+index 0453241..ec4935b 100644
+--- a/test_result.md
++++ b/test_result.md
+@@ -123,23 +123,32 @@ backend:
+     file: "server.py"
+     stuck_count: 0
+     priority: "high"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: true
+         agent: "main"
+         comment: "POST /api/chat works with text messages, uses Gemini 2.5-flash model"
++      - working: true
++        agent: "testing"
++        comment: "TESTED: POST /api/chat with text message 'Ciao! Puoi spiegarmi cosa è la fotosintesi?' - AI generated 2291 character relevant response about photosynthesis in Italian. Session ID correctly returned. API working perfectly."
+ 
+   - task: "Chat API with Image Analysis"
+     implemented: true
+-    working: "NA"
++    working: true
+     file: "server.py"
+     stuck_count: 0
+     priority: "high"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: "NA"
+         agent: "main"
+         comment: "POST /api/chat supports base64 image upload for analysis, needs testing"
++      - working: false
++        agent: "testing"
++        comment: "INITIAL TEST FAILED: API returned 520 error 'UserMessage.__init__() got an unexpected keyword argument image_contents'. Fixed backend code to use 'file_contents' instead of 'image_contents' parameter."
++      - working: true
++        agent: "testing"
++        comment: "TESTED AFTER FIX: POST /api/chat with base64 PNG image (200x200 with colored rectangles and diagonal lines) - AI successfully analyzed image content, described white background, red and green rectangles, and visual elements. Generated 1112 character detailed response in Italian. Image analysis working perfectly."
+ 
+ frontend:
+   - task: "Study Timer Screen"
+@@ -185,9 +194,7 @@ metadata:
+   run_ui: false
+ 
+ test_plan:
+-  current_focus:
+-    - "Chat API with Gemini AI"
+-    - "Chat API with Image Analysis"
++  current_focus: []
+   stuck_tasks: []
+   test_all: false
+   test_priority: "high_first"
+@@ -195,3 +202,5 @@ test_plan:
+ agent_communication:
+   - agent: "main"
+     message: "MVP implemented with study timer, AI assistant with Gemini, and points system. Backend chat API works with text. Please test image analysis capability with base64 images. Read /app/image_testing.md for image testing guidelines."
++  - agent: "testing"
++    message: "BACKEND TESTING COMPLETE: All API endpoints tested successfully. Fixed critical bug in image API (image_contents -> file_contents parameter). Health endpoints working (GET /api/, GET /api/health). Chat API working for both text and image analysis with Gemini 2.5-flash. All high priority backend tasks are now working. Ready for main agent to summarize and finish."
