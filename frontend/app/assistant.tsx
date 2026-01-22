@@ -304,7 +304,7 @@ export default function Assistant() {
         {/* Input Area */}
         <View style={styles.inputContainer}>
           <TouchableOpacity style={styles.attachButton} onPress={showImageOptions}>
-            <Ionicons name="camera" size={24} color="#6366F1" />
+            <Ionicons name={Platform.OS === 'web' ? 'image' : 'camera'} size={24} color="#6366F1" />
           </TouchableOpacity>
           <TextInput
             style={styles.input}
