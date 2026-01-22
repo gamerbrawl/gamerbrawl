@@ -91,7 +91,7 @@ Rispondi sempre in italiano in modo chiaro e utile."""
             image_content = ImageContent(image_base64=image_data)
             user_message = UserMessage(
                 text=request.message or "Analizza questa immagine e fammi un riassunto del contenuto.",
-                image_contents=[image_content]
+                file_contents=[image_content]
             )
         else:
             user_message = UserMessage(text=request.message)
