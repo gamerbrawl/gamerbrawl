@@ -209,7 +209,7 @@ export default function StudyTimer() {
             <View style={styles.progressInfo}>
               <Ionicons name="time-outline" size={16} color="#9CA3AF" />
               <Text style={styles.progressText}>
-                Prossimi 10 punti tra {formatTime(3600 - (seconds % 3600))}
+                Prossimi 10 punti tra {formatTime(1200 - (seconds % 1200))}
               </Text>
             </View>
           )}
