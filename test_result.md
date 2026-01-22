@@ -101,3 +101,97 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "App di studio con timer per bloccare distrazioni, assistente AI per domande e analisi immagini, sistema punti (+10 ogni ora)"
+
+backend:
+  - task: "API Health Check"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "GET /api/ returns welcome message, GET /api/health returns status"
+
+  - task: "Chat API with Gemini AI"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "POST /api/chat works with text messages, uses Gemini 2.5-flash model"
+
+  - task: "Chat API with Image Analysis"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "POST /api/chat supports base64 image upload for analysis, needs testing"
+
+frontend:
+  - task: "Study Timer Screen"
+    implemented: true
+    working: true
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Timer screen with start/stop, points display, blocked apps selector"
+
+  - task: "AI Assistant Screen"
+    implemented: true
+    working: true
+    file: "app/assistant.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Chat interface with text input and image upload capability"
+
+  - task: "Tab Navigation"
+    implemented: true
+    working: true
+    file: "app/_layout.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Two tabs: Studio (timer) and Assistente (AI chat)"
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 1
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Chat API with Gemini AI"
+    - "Chat API with Image Analysis"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "MVP implemented with study timer, AI assistant with Gemini, and points system. Backend chat API works with text. Please test image analysis capability with base64 images. Read /app/image_testing.md for image testing guidelines."
