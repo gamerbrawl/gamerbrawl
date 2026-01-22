@@ -83,6 +83,16 @@ export default function Assistant() {
 
   const pickImage = async () => {
     try {
+      // Use web file picker on web platform
+      if (Platform.OS === 'web') {
+        const imageData = await pickImageWeb();
+        if (imageData) {
+          setSelectedImage(imageData);
+        }
+        return;
+      }
+
+      // Use native image picker on mobile
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
@@ -101,6 +111,11 @@ export default function Assistant() {
 
   const takePhoto = async () => {
     try {
+      // Camera not available on web
+      if (Platform.OS === 'web') {
+        Alert.alert('Non disponibile', 'La fotocamera non è disponibile sul web. Usa "Scegli dalla galleria".');
+        return;
+      }
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Permesso necessario', 'Per scattare foto è necessario il permesso della fotocamera.');
