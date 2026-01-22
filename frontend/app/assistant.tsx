@@ -296,17 +296,17 @@ export default function Assistant() {
   const showImageOptions = () => {
     // On web, directly open file picker
     if (Platform.OS === 'web') {
-      pickImage();
+      pickImages();
       return;
     }
     
     // On mobile, show options
     Alert.alert(
-      'Aggiungi immagine',
-      'Scegli come aggiungere un\'immagine',
+      'Aggiungi immagini',
+      `Puoi aggiungere fino a ${MAX_IMAGES - selectedImages.length} immagini`,
       [
         { text: 'Scatta foto', onPress: takePhoto },
-        { text: 'Scegli dalla galleria', onPress: pickImage },
+        { text: 'Scegli dalla galleria', onPress: pickImages },
         { text: 'Annulla', style: 'cancel' },
       ]
     );
@@ -334,12 +334,17 @@ export default function Assistant() {
             isUser ? styles.userBubble : styles.assistantBubble,
           ]}
         >
-          {message.image && (
-            <Image
-              source={{ uri: message.image }}
-              style={styles.messageImage}
-              resizeMode="cover"
-            />
+          {message.images && message.images.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.messageImagesContainer}>
+              {message.images.map((img, idx) => (
+                <Image
+                  key={idx}
+                  source={{ uri: img }}
+                  style={styles.messageImage}
+                  resizeMode="cover"
+                />
+              ))}
+            </ScrollView>
           )}
           <Text style={[styles.messageText, isUser && styles.userMessageText]}>
             {message.content}
