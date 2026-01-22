@@ -130,6 +130,7 @@ export default function Assistant() {
         const imageData = await pickImageWeb();
         if (imageData) {
           setSelectedImage(imageData);
+          console.log('Image loaded, size:', Math.round(imageData.length / 1024), 'KB');
         }
         return;
       }
@@ -138,7 +139,7 @@ export default function Assistant() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
-        quality: 0.7,
+        quality: 0.5, // Lower quality for smaller file size
         base64: true,
       });
 
@@ -147,7 +148,7 @@ export default function Assistant() {
       }
     } catch (error) {
       console.error('Error picking image:', error);
-      Alert.alert('Errore', 'Impossibile selezionare l\'immagine');
+      Alert.alert('Errore', 'Impossibile selezionare l\'immagine. Riprova con un\'altra immagine.');
     }
   };
 
@@ -166,7 +167,7 @@ export default function Assistant() {
 
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
-        quality: 0.7,
+        quality: 0.5, // Lower quality for smaller file size
         base64: true,
       });
 
@@ -175,7 +176,7 @@ export default function Assistant() {
       }
     } catch (error) {
       console.error('Error taking photo:', error);
-      Alert.alert('Errore', 'Impossibile scattare la foto');
+      Alert.alert('Errore', 'Impossibile scattare la foto. Riprova.');
     }
   };
 
