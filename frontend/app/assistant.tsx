@@ -18,20 +18,62 @@ import * as ImagePicker from 'expo-image-picker';
 
 const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
-// Web file input helper
+// Compress image to reduce size (for web)
+const compressImage = (base64: string, maxWidth: number = 800): Promise<string> => {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      let width = img.width;
+      let height = img.height;
+      
+      // Scale down if too large
+      if (width > maxWidth) {
+        height = (height * maxWidth) / width;
+        width = maxWidth;
+      }
+      
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx?.drawImage(img, 0, 0, width, height);
+      
+      // Compress to JPEG with 60% quality
+      const compressed = canvas.toDataURL('image/jpeg', 0.6);
+      resolve(compressed);
+    };
+    img.onerror = () => resolve(base64); // Return original on error
+    img.src = base64;
+  });
+};
+
+// Web file input helper with compression
 const pickImageWeb = (): Promise<string | null> => {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = (e: any) => {
+    input.accept = 'image/jpeg,image/png,image/webp';
+    input.onchange = async (e: any) => {
       const file = e.target.files?.[0];
       if (file) {
+        // Check file size (max 10MB)
+        if (file.size > 10 * 1024 * 1024) {
+          alert('Immagine troppo grande. Massimo 10MB.');
+          resolve(null);
+          return;
+        }
+        
         const reader = new FileReader();
-        reader.onload = () => {
-          resolve(reader.result as string);
+        reader.onload = async () => {
+          const base64 = reader.result as string;
+          // Compress the image
+          const compressed = await compressImage(base64);
+          resolve(compressed);
         };
-        reader.onerror = () => resolve(null);
+        reader.onerror = () => {
+          alert('Errore nel caricamento dell\'immagine');
+          resolve(null);
+        };
         reader.readAsDataURL(file);
       } else {
         resolve(null);
