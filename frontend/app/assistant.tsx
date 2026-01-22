@@ -200,6 +200,13 @@ export default function Assistant() {
   };
 
   const showImageOptions = () => {
+    // On web, directly open file picker
+    if (Platform.OS === 'web') {
+      pickImage();
+      return;
+    }
+    
+    // On mobile, show options
     Alert.alert(
       'Aggiungi immagine',
       'Scegli come aggiungere un\'immagine',
