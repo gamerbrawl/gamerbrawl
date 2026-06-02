@@ -9,10 +9,13 @@ import {
   Modal,
   Alert,
   Platform,
+  AppState,
+  AppStateStatus,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
 
 // Predefined apps to block (simulated)
 const AVAILABLE_APPS = [
@@ -32,9 +35,17 @@ const STORAGE_KEYS = {
   POINTS: 'study_points',
   BLOCKED_APPS: 'blocked_apps',
   TOTAL_STUDY_TIME: 'total_study_time',
+  SCREEN_TIME_TODAY: 'screen_time_today',
+  SCREEN_TIME_DATE: 'screen_time_date',
+  LAST_SESSION_MIN: 'last_session_minutes',
+  CURRENT_SESSION: 'current_session_seconds',
+  IS_STUDYING: 'is_studying',
 };
 
+const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
+
 export default function StudyTimer() {
+  const router = useRouter();
   const [isStudying, setIsStudying] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [points, setPoints] = useState(0);
@@ -42,19 +53,63 @@ export default function StudyTimer() {
   const [blockedApps, setBlockedApps] = useState<string[]>([]);
   const [showAppSelector, setShowAppSelector] = useState(false);
   const [lastPointsAwarded, setLastPointsAwarded] = useState(0);
-  
+  const [screenTimeToday, setScreenTimeToday] = useState(0);
+  const [coachTip, setCoachTip] = useState<string>('');
+  const [loadingTip, setLoadingTip] = useState(false);
+
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const screenTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastActiveAt = useRef<number>(Date.now());
 
   // Load saved data on mount
   useEffect(() => {
     loadSavedData();
+    fetchCoachTip();
+  }, []);
+
+  // ------- SCREEN TIME TRACKING (tempo passato sull'app) -------
+  useEffect(() => {
+    const startScreenTracking = () => {
+      lastActiveAt.current = Date.now();
+      if (screenTimerRef.current) return;
+      screenTimerRef.current = setInterval(() => {
+        setScreenTimeToday(prev => {
+          const next = prev + 1;
+          AsyncStorage.setItem(STORAGE_KEYS.SCREEN_TIME_TODAY, next.toString()).catch(() => {});
+          return next;
+        });
+      }, 1000);
+    };
+
+    const stopScreenTracking = () => {
+      if (screenTimerRef.current) {
+        clearInterval(screenTimerRef.current);
+        screenTimerRef.current = null;
+      }
+    };
+
+    startScreenTracking();
+
+    const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
+      if (state === 'active') startScreenTracking();
+      else stopScreenTracking();
+    });
+
+    return () => {
+      stopScreenTracking();
+      sub.remove();
+    };
   }, []);
 
   // Timer effect
   useEffect(() => {
     if (isStudying) {
       timerRef.current = setInterval(() => {
-        setSeconds(prev => prev + 1);
+        setSeconds(prev => {
+          const next = prev + 1;
+          AsyncStorage.setItem(STORAGE_KEYS.CURRENT_SESSION, next.toString()).catch(() => {});
+          return next;
+        });
       }, 1000);
     } else if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -85,19 +140,78 @@ export default function StudyTimer() {
 
   const loadSavedData = async () => {
     try {
-      const [savedPoints, savedApps, savedTime] = await Promise.all([
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const [savedPoints, savedApps, savedTime, savedScreen, savedScreenDate] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.POINTS),
         AsyncStorage.getItem(STORAGE_KEYS.BLOCKED_APPS),
         AsyncStorage.getItem(STORAGE_KEYS.TOTAL_STUDY_TIME),
+        AsyncStorage.getItem(STORAGE_KEYS.SCREEN_TIME_TODAY),
+        AsyncStorage.getItem(STORAGE_KEYS.SCREEN_TIME_DATE),
       ]);
 
       if (savedPoints) setPoints(parseInt(savedPoints, 10));
       if (savedApps) setBlockedApps(JSON.parse(savedApps));
       if (savedTime) setTotalStudyTime(parseInt(savedTime, 10));
+
+      // Reset screen time se è cambiato il giorno
+      if (savedScreenDate !== todayStr) {
+        await AsyncStorage.setItem(STORAGE_KEYS.SCREEN_TIME_DATE, todayStr);
+        await AsyncStorage.setItem(STORAGE_KEYS.SCREEN_TIME_TODAY, '0');
+        setScreenTimeToday(0);
+      } else if (savedScreen) {
+        setScreenTimeToday(parseInt(savedScreen, 10));
+      }
     } catch (error) {
       console.error('Error loading saved data:', error);
     }
   };
+
+  // ------- TUTOR PROATTIVO -------
+  const fetchCoachTip = useCallback(async () => {
+    if (!API_URL) return;
+    try {
+      setLoadingTip(true);
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const [pts, totalT, blockedRaw, screenT, screenDate, lastMin] = await Promise.all([
+        AsyncStorage.getItem(STORAGE_KEYS.POINTS),
+        AsyncStorage.getItem(STORAGE_KEYS.TOTAL_STUDY_TIME),
+        AsyncStorage.getItem(STORAGE_KEYS.BLOCKED_APPS),
+        AsyncStorage.getItem(STORAGE_KEYS.SCREEN_TIME_TODAY),
+        AsyncStorage.getItem(STORAGE_KEYS.SCREEN_TIME_DATE),
+        AsyncStorage.getItem(STORAGE_KEYS.LAST_SESSION_MIN),
+      ]);
+
+      const blockedIds: string[] = blockedRaw ? JSON.parse(blockedRaw) : [];
+      const blockedNames = blockedIds.map(id => AVAILABLE_APPS.find(a => a.id === id)?.name || id);
+      const screenSeconds = screenDate === todayStr && screenT ? parseInt(screenT, 10) : 0;
+
+      const ctrl = new AbortController();
+      const to = setTimeout(() => ctrl.abort(), 25000);
+      const resp = await fetch(`${API_URL}/api/coach/proactive`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          total_points: pts ? parseInt(pts, 10) : 0,
+          total_study_seconds: totalT ? parseInt(totalT, 10) : 0,
+          current_session_seconds: 0,
+          is_studying: false,
+          blocked_apps: blockedNames,
+          screen_time_today_seconds: screenSeconds,
+          last_study_session_minutes: lastMin ? parseInt(lastMin, 10) : 0,
+        }),
+        signal: ctrl.signal,
+      });
+      clearTimeout(to);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.suggestion) setCoachTip(data.suggestion);
+      }
+    } catch (e) {
+      console.log('Coach tip fetch failed:', e);
+    } finally {
+      setLoadingTip(false);
+    }
+  }, []);
 
   const savePoints = async (newPoints: number) => {
     try {
@@ -142,15 +256,20 @@ export default function StudyTimer() {
     setIsStudying(true);
     setSeconds(0);
     setLastPointsAwarded(0);
+    AsyncStorage.setItem(STORAGE_KEYS.IS_STUDYING, 'true').catch(() => {});
+    AsyncStorage.setItem(STORAGE_KEYS.CURRENT_SESSION, '0').catch(() => {});
   };
 
   const stopStudying = () => {
     setIsStudying(false);
     const newTotalTime = totalStudyTime + seconds;
+    const sessionMinutes = Math.floor(seconds / 60);
     setTotalStudyTime(newTotalTime);
     saveTotalStudyTime(newTotalTime);
-    
-    const minutesStudied = Math.floor(seconds / 60);
+    AsyncStorage.setItem(STORAGE_KEYS.IS_STUDYING, 'false').catch(() => {});
+    AsyncStorage.setItem(STORAGE_KEYS.CURRENT_SESSION, '0').catch(() => {});
+    AsyncStorage.setItem(STORAGE_KEYS.LAST_SESSION_MIN, sessionMinutes.toString()).catch(() => {});
+
     Alert.alert(
       'Sessione completata!',
       `Hai studiato per ${formatTime(seconds)}.\nContinua così!`,
@@ -158,6 +277,8 @@ export default function StudyTimer() {
     );
     setSeconds(0);
     setLastPointsAwarded(0);
+    // Aggiorna il consiglio del tutor
+    fetchCoachTip();
   };
 
   const toggleAppBlock = (appId: string) => {
@@ -195,6 +316,43 @@ export default function StudyTimer() {
           <View style={styles.pointsInfo}>
             <Text style={styles.pointsLabel}>Tempo totale</Text>
             <Text style={styles.pointsValueSmall}>{formatTime(totalStudyTime)}</Text>
+          </View>
+        </View>
+
+        {/* TUTOR VIRTUALE - Consiglio proattivo */}
+        <View style={styles.tutorCard}>
+          <View style={styles.tutorHeader}>
+            <View style={styles.tutorAvatar}>
+              <Ionicons name="school" size={20} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.tutorName}>Tutor Virtuale</Text>
+              <Text style={styles.tutorSubtitle}>
+                Tempo sull'app oggi: {formatTime(screenTimeToday)}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={fetchCoachTip} disabled={loadingTip} style={styles.refreshButton}>
+              <Ionicons name="refresh" size={18} color={loadingTip ? '#6B7280' : '#A5B4FC'} />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.tutorMessage}>
+            {coachTip || (loadingTip ? 'Sto pensando a un consiglio per te...' : 'Ciao! Tocca aggiorna per un consiglio personalizzato.')}
+          </Text>
+          <View style={styles.tutorActions}>
+            <TouchableOpacity
+              style={styles.tutorActionButton}
+              onPress={() => router.push('/assistant?prompt=quiz')}
+            >
+              <Ionicons name="help-circle-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.tutorActionText}>Quiz di ripasso</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.tutorActionButton, styles.tutorActionSecondary]}
+              onPress={() => router.push('/assistant?prompt=pausa')}
+            >
+              <Ionicons name="leaf-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.tutorActionText}>Pausa attiva</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -375,6 +533,75 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     color: '#FFFFFF',
+  },
+  tutorCard: {
+    backgroundColor: '#1E1B4B',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#4338CA',
+  },
+  tutorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 10,
+  },
+  tutorAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#6366F1',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  tutorName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  tutorSubtitle: {
+    fontSize: 11,
+    color: '#A5B4FC',
+    marginTop: 2,
+  },
+  refreshButton: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 18,
+    backgroundColor: '#312E81',
+  },
+  tutorMessage: {
+    color: '#E0E7FF',
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 12,
+  },
+  tutorActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  tutorActionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#6366F1',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  tutorActionSecondary: {
+    backgroundColor: '#059669',
+  },
+  tutorActionText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   timerCard: {
     backgroundColor: '#1F2937',

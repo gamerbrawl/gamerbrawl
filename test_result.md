@@ -102,7 +102,7 @@
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
 
-user_problem_statement: "App di studio con timer per bloccare distrazioni, assistente AI per domande e analisi immagini, sistema punti (+10 ogni ora)"
+user_problem_statement: "App di studio con timer per bloccare distrazioni, assistente AI (Gemini) come TUTOR VIRTUALE che parla con lo studente, analizza le sue abitudini di utilizzo del telefono, lo aiuta a gestire la giornata, propone quiz di ripasso scolastico e suggerisce attività all'aria aperta quando passa troppo tempo davanti allo schermo. Multi-image upload fino a 20 foto. Sistema punti +10 ogni 20 min."
 
 backend:
   - task: "API Health Check"
@@ -117,22 +117,7 @@ backend:
         agent: "main"
         comment: "GET /api/ returns welcome message, GET /api/health returns status"
 
-  - task: "Chat API with Gemini AI"
-    implemented: true
-    working: true
-    file: "server.py"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
-    status_history:
-      - working: true
-        agent: "main"
-        comment: "POST /api/chat works with text messages, uses Gemini 2.5-flash model"
-      - working: true
-        agent: "testing"
-        comment: "TESTED: POST /api/chat with text message 'Ciao! Puoi spiegarmi cosa è la fotosintesi?' - AI generated 2291 character relevant response about photosynthesis in Italian. Session ID correctly returned. API working perfectly."
-
-  - task: "Chat API with Image Analysis"
+  - task: "Chat API as Virtual Tutor (multi-image + user context)"
     implemented: true
     working: true
     file: "server.py"
@@ -142,18 +127,30 @@ backend:
     status_history:
       - working: "NA"
         agent: "main"
-        comment: "POST /api/chat supports base64 image upload for analysis, needs testing"
-      - working: false
-        agent: "testing"
-        comment: "INITIAL TEST FAILED: API returned 520 error 'UserMessage.__init__() got an unexpected keyword argument image_contents'. Fixed backend code to use 'file_contents' instead of 'image_contents' parameter."
+        comment: "REFACTORED: /api/chat now accepts images_base64 (List[str], up to 20) and user_context (total_points, total_study_seconds, current_session_seconds, is_studying, blocked_apps, screen_time_today_seconds, last_study_session_minutes). New system prompt makes the AI behave as a proactive virtual tutor."
       - working: true
         agent: "testing"
-        comment: "TESTED AFTER FIX: POST /api/chat with base64 PNG image (200x200 with colored rectangles and diagonal lines) - AI successfully analyzed image content, described white background, red and green rectangles, and visual elements. Generated 1112 character detailed response in Italian. Image analysis working perfectly."
+        comment: "All 5 scenarios PASS against https://study-ai-hub-69.preview.emergentagent.com/api. (a) is_studying=true, current_session_seconds=3900 → response contains 'pausa', 'respiro', '10 minuti', 'occhi' (correct break suggestion). (b) screen_time_today_seconds=14400, is_studying=false → response contains 'aria aperta', 'passeggiata', 'stacca' (correct outdoor suggestion). (c) Math quiz request → AI asks clarifying question ('Di solito in matematica ti trovi meglio con l'algebra, la geometria...?') with '?' present. (d) 2 small base64 PNGs + 'Cosa vedi?' → AI correctly describes the two colored squares (red & blue) in 508 chars. (e) Request WITHOUT user_context → 200 OK with valid tutor introduction. session_id correctly echoed back in all cases. Gemini 2.5-flash via emergentintegrations working correctly."
 
-frontend:
-  - task: "Study Timer Screen"
+  - task: "Proactive Coach Endpoint"
     implemented: true
     working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "NEW endpoint POST /api/coach/proactive: takes UserContext, returns short personalized suggestion."
+      - working: true
+        agent: "testing"
+        comment: "All 3 scenarios PASS. (a) Inactive (zeros): 'Non stai studiando ora? Che ne dici di un mini-quiz per rompere il ghiaccio e iniziare a fare punti? 🧠' — motivating tip with quiz suggestion. (b) is_studying=true, current_session_seconds=4000: 'Stai studiando con grande impegno da oltre un'ora! Che ne dici di una breve pausa all'aria aperta per ricaricarti? 🌳' — correct break+outdoor. (c) screen_time_today_seconds=18000, not studying: 'Ben 5 ore sull'app oggi! Fai una pausa, esci un po' e prendi una boccata d'aria fresca. 🌳' — correct outdoor suggestion. Response shape {suggestion: str} returns 200 OK in all cases. Suggestions are short (<200 chars) and in Italian as specified."
+
+frontend:
+  - task: "Study Timer Screen with Virtual Tutor Card"
+    implemented: true
+    working: "NA"
     file: "app/index.tsx"
     stuck_count: 0
     priority: "high"
@@ -161,11 +158,11 @@ frontend:
     status_history:
       - working: true
         agent: "main"
-        comment: "Timer screen with start/stop, points display, blocked apps selector"
+        comment: "Timer + points. NEW: 'Tutor Virtuale' card shows proactive AI suggestion based on user context. Quick actions for 'Quiz di ripasso' and 'Pausa attiva' navigate to assistant. Screen time tracking (tempo passato sull'app oggi) persisted in AsyncStorage with daily reset."
 
-  - task: "AI Assistant Screen"
+  - task: "AI Assistant Screen as Tutor (multi-image + context)"
     implemented: true
-    working: true
+    working: "NA"
     file: "app/assistant.tsx"
     stuck_count: 0
     priority: "high"
@@ -173,7 +170,7 @@ frontend:
     status_history:
       - working: true
         agent: "main"
-        comment: "Chat interface with text input and image upload capability"
+        comment: "Chat sends images_base64 (array up to 20) + user_context built from AsyncStorage. New welcome message reflects tutor identity. Auto-prompts via ?prompt=quiz or ?prompt=pausa from home quick actions."
 
   - task: "Tab Navigation"
     implemented: true
@@ -189,8 +186,8 @@ frontend:
 
 metadata:
   created_by: "main_agent"
-  version: "1.0"
-  test_sequence: 1
+  version: "2.0"
+  test_sequence: 2
   run_ui: false
 
 test_plan:
@@ -204,3 +201,7 @@ agent_communication:
     message: "MVP implemented with study timer, AI assistant with Gemini, and points system. Backend chat API works with text. Please test image analysis capability with base64 images. Read /app/image_testing.md for image testing guidelines."
   - agent: "testing"
     message: "BACKEND TESTING COMPLETE: All API endpoints tested successfully. Fixed critical bug in image API (image_contents -> file_contents parameter). Health endpoints working (GET /api/, GET /api/health). Chat API working for both text and image analysis with Gemini 2.5-flash. All high priority backend tasks are now working. Ready for main agent to summarize and finish."
+  - agent: "main"
+    message: "MAJOR UPDATE - Virtual Tutor: Backend /api/chat now expects images_base64 (List, max 20) and user_context (UserContext model). New system prompt transforms AI into a proactive virtual tutor. Added new endpoint /api/coach/proactive for short personalized suggestions."
+  - agent: "testing"
+    message: "VIRTUAL TUTOR BACKEND TESTING COMPLETE — 10/10 scenarios PASS against the production URL. (1) /api/chat: all 5 scenarios pass — long-study (3900s, is_studying=true) → break suggestion in IT; high screen_time (14400s, idle) → outdoor suggestion (passeggiata, aria aperta); math quiz request → AI engages with clarifying question; 2 base64 PNGs → AI describes both colored squares correctly; no user_context → 200 OK with tutor intro. (2) /api/coach/proactive: all 3 scenarios pass — inactive student → quiz invite ('mini-quiz'); long study (4000s) → 'pausa all'aria aperta'; 5h screen time → 'esci un po' e prendi una boccata d'aria fresca'. Suggestions are short Italian texts as specified. (3) Regression: GET /api/ and GET /api/health return 200. emergentintegrations LlmChat + Gemini 2.5-flash working end-to-end with images. No critical issues. Main agent can summarize and finish."

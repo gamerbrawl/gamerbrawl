@@ -15,9 +15,60 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useLocalSearchParams } from 'expo-router';
 
 const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
 const MAX_IMAGES = 20;
+
+const STORAGE_KEYS = {
+  POINTS: 'study_points',
+  BLOCKED_APPS: 'blocked_apps',
+  TOTAL_STUDY_TIME: 'total_study_time',
+  SCREEN_TIME_TODAY: 'screen_time_today',
+  SCREEN_TIME_DATE: 'screen_time_date',
+  LAST_SESSION_MIN: 'last_session_minutes',
+  CURRENT_SESSION: 'current_session_seconds',
+  IS_STUDYING: 'is_studying',
+};
+
+// Lista app per nome (per inviare nomi leggibili al tutor)
+const APP_NAMES: Record<string, string> = {
+  '1': 'Instagram', '2': 'TikTok', '3': 'YouTube', '4': 'Facebook',
+  '5': 'Twitter/X', '6': 'WhatsApp', '7': 'Snapchat', '8': 'Netflix',
+  '9': 'Giochi', '10': 'Reddit',
+};
+
+// Costruisci il contesto utente leggendo da AsyncStorage
+const buildUserContext = async () => {
+  try {
+    const [points, totalTime, blockedAppsRaw, screenToday, lastSession, currentSession, isStudying] = await Promise.all([
+      AsyncStorage.getItem(STORAGE_KEYS.POINTS),
+      AsyncStorage.getItem(STORAGE_KEYS.TOTAL_STUDY_TIME),
+      AsyncStorage.getItem(STORAGE_KEYS.BLOCKED_APPS),
+      AsyncStorage.getItem(STORAGE_KEYS.SCREEN_TIME_TODAY),
+      AsyncStorage.getItem(STORAGE_KEYS.LAST_SESSION_MIN),
+      AsyncStorage.getItem(STORAGE_KEYS.CURRENT_SESSION),
+      AsyncStorage.getItem(STORAGE_KEYS.IS_STUDYING),
+    ]);
+
+    const blockedIds: string[] = blockedAppsRaw ? JSON.parse(blockedAppsRaw) : [];
+    const blockedNames = blockedIds.map(id => APP_NAMES[id] || id);
+
+    return {
+      total_points: points ? parseInt(points, 10) : 0,
+      total_study_seconds: totalTime ? parseInt(totalTime, 10) : 0,
+      current_session_seconds: currentSession ? parseInt(currentSession, 10) : 0,
+      is_studying: isStudying === 'true',
+      blocked_apps: blockedNames,
+      screen_time_today_seconds: screenToday ? parseInt(screenToday, 10) : 0,
+      last_study_session_minutes: lastSession ? parseInt(lastSession, 10) : 0,
+    };
+  } catch (e) {
+    console.error('Error building user context:', e);
+    return null;
+  }
+};
 
 // Compress image to reduce size (for web)
 const compressImage = (base64: string, maxWidth: number = 800): Promise<string> => {
@@ -107,11 +158,12 @@ interface Message {
 }
 
 export default function Assistant() {
+  const params = useLocalSearchParams<{ prompt?: string }>();
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
       role: 'assistant',
-      content: 'Ciao! Sono il tuo assistente di studio. Posso aiutarti a:\n\n• Rispondere a domande su qualsiasi argomento\n• Fare riassunti di testi e immagini (fino a 20 foto!)\n• Spiegare concetti difficili\n• Creare quiz di ripasso\n\nCome posso aiutarti oggi?',
+      content: 'Ciao! 👋 Sono il tuo tutor virtuale.\n\nNon sono solo un chatbot: ti conosco, vedo i tuoi progressi e ti aiuto a gestire la tua giornata.\n\nPosso:\n📚 Spiegarti concetti e fare riassunti\n🎯 Proporti quiz di ripasso (matematica, italiano, storia...)\n🌳 Suggerirti pause attive quando passi troppo tempo sullo schermo\n📸 Analizzare foto di appunti (fino a 20!)\n💪 Motivarti e darti consigli su misura\n\nCosa vuoi fare oggi?',
       timestamp: new Date(),
     },
   ]);
@@ -119,13 +171,35 @@ export default function Assistant() {
   const [isLoading, setIsLoading] = useState(false);
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [sessionId] = useState(() => `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
-  
+  const autoPromptHandled = useRef(false);
+
   const scrollViewRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     // Request permissions on mount
     requestPermissions();
   }, []);
+
+  // Gestisci prompt automatici dalle quick actions dell'index
+  useEffect(() => {
+    if (autoPromptHandled.current) return;
+    if (!params.prompt) return;
+    autoPromptHandled.current = true;
+
+    let autoMsg = '';
+    if (params.prompt === 'quiz') {
+      autoMsg = 'Proponimi un mini quiz di ripasso scolastico (3 domande). Chiedimi prima la materia che preferisco.';
+    } else if (params.prompt === 'pausa') {
+      autoMsg = 'Suggeriscimi una pausa attiva da fare adesso (5-10 minuti), possibilmente all\'aria aperta, e dimmi perché mi fa bene.';
+    }
+    if (autoMsg) {
+      // Pre-popola input e invia in automatico
+      setInputText(autoMsg);
+      setTimeout(() => {
+        sendMessageWithText(autoMsg);
+      }, 400);
+    }
+  }, [params.prompt]);
 
   const requestPermissions = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -219,12 +293,17 @@ export default function Assistant() {
   };
 
   const sendMessage = async () => {
-    if (!inputText.trim() && selectedImages.length === 0) return;
+    await sendMessageWithText(inputText.trim());
+  };
+
+  const sendMessageWithText = async (overrideText: string) => {
+    const textToSend = overrideText;
+    if (!textToSend && selectedImages.length === 0) return;
 
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
-      content: inputText.trim() || (selectedImages.length > 0 ? `Analizza ${selectedImages.length === 1 ? 'questa immagine' : 'queste ' + selectedImages.length + ' immagini'}` : ''),
+      content: textToSend || (selectedImages.length > 0 ? `Analizza ${selectedImages.length === 1 ? 'questa immagine' : 'queste ' + selectedImages.length + ' immagini'}` : ''),
       timestamp: new Date(),
       images: selectedImages.length > 0 ? [...selectedImages] : undefined,
     };
@@ -241,6 +320,9 @@ export default function Assistant() {
       const timeoutMs = 60000 + (imagesToSend.length * 10000); // Base 60s + 10s per image
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
+      // Costruisci contesto utente per il tutor
+      const userContext = await buildUserContext();
+
       const response = await fetch(`${API_URL}/api/chat`, {
         method: 'POST',
         headers: {
@@ -250,6 +332,7 @@ export default function Assistant() {
           message: userMessage.content,
           session_id: sessionId,
           images_base64: imagesToSend.length > 0 ? imagesToSend : null,
+          user_context: userContext,
         }),
         signal: controller.signal,
       });
