@@ -162,6 +162,21 @@ backend:
         agent: "testing"
         comment: "PASS: POST /api/auth/apple/session with {identity_token:'not_a_jwt'} → 400 'Errore login Apple: Not enough segments' (graceful handling, no 500). Happy-path with real Apple identity_token not testable here."
 
+  - task: "Update Profile (PATCH /api/auth/profile)"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "NEW endpoint PATCH /api/auth/profile (Bearer auth). Accepts partial UpdateProfileRequest with: name, avatar_id, school, class_year, age (5-99), city, favorite_subjects (max 12), study_goals (max 500 chars). _public_user now includes all profile fields + onboarded flag. Tutor system prompt now includes student profile info from authenticated user."
+      - working: true
+        agent: "testing"
+        comment: "PASS — 15/15 scenarios green against https://study-ai-hub-69.preview.emergentagent.com/api (see /app/backend_test.py). A) PROFILE UPDATE: (1) Signup profile_test_<uuid>@example.com → 200 {token,user}. (2) GET /auth/me → school/class_year/avatar_id/study_goals null, favorite_subjects=[], onboarded=false. (3) PATCH full body (name=Marco Rossi, avatar_id=rocket, school=Liceo Galilei, class_year='3° Liceo Scientifico', age=16, city=Milano, favorite_subjects=['Matematica','Fisica','Storia'], study_goals=...) → 200 user reflects all fields + onboarded=true. (4) GET /auth/me → all fields persisted. (5) PATCH age=200 → 400 'Età non valida'. (6) PATCH age=4 → 400 'Età non valida'. (7) PATCH avatar_id=null → 200 no-op (avatar stays 'rocket', since None in Optional means 'don't touch' per backend logic). (8) PATCH without Authorization header → 401 'Token mancante'. (9) PATCH empty body {} → 200 with unchanged user. (10) PATCH study_goals=1000 'x' chars → 200, returned length=500 and persisted length=500 (silent truncation by [:500] slice works). B) CHAT WITH PROFILE CONTEXT: (11) POST /chat with Bearer + 'Sai cosa studio?' → 200 with AI response referencing profile correctly: 'Ciao Marco! ... sei al **3° anno del liceo scientifico al Galilei di Milano** ... materie preferite sono **matematica, fisica e storia** ... migliorare in matematica e prepararti bene per la maturità' — confirms _build_user_profile_block is wired into TUTOR_SYSTEM_PROMPT. C) REGRESSION: (12) GET /health → 200 healthy. (13) POST /coach/proactive {} → 200 with Italian suggestion (mini-quiz invite). (14) Re-login same email → 200 new JWT; GET /chats with new token → 200 list (1 chat from step 11). No critical issues."
+
   - task: "Auth Me + Logout"
     implemented: true
     working: true
@@ -399,5 +414,7 @@ agent_communication:
     message: "BACKEND TESTING COMPLETE: All API endpoints tested successfully. Fixed critical bug in image API (image_contents -> file_contents parameter). Health endpoints working (GET /api/, GET /api/health). Chat API working for both text and image analysis with Gemini 2.5-flash. All high priority backend tasks are now working. Ready for main agent to summarize and finish."
   - agent: "main"
     message: "MAJOR UPDATE - Virtual Tutor: Backend /api/chat now expects images_base64 (List, max 20) and user_context (UserContext model). New system prompt transforms AI into a proactive virtual tutor. Added new endpoint /api/coach/proactive for short personalized suggestions."
+  - agent: "testing"
+    message: "PROFILE UPDATE TESTING COMPLETE — 15/15 scenarios PASS against https://study-ai-hub-69.preview.emergentagent.com/api (see /app/backend_test.py). A) PATCH /auth/profile: full body update + persisted in /auth/me + onboarded=true; age=200 & age=4 → 400 'Età non valida'; avatar_id=null → no-op (avatar unchanged); no auth → 401 'Token mancante'; empty body {} → 200 unchanged; study_goals 1000 chars → silent truncation to 500 (returned and persisted lengths both 500). B) POST /chat with Bearer 'Sai cosa studio?' → 200 with AI response that EXPLICITLY references the profile ('Ciao Marco! ... 3° anno del liceo scientifico al Galilei di Milano ... materie preferite sono matematica, fisica e storia ... maturità') confirming _build_user_profile_block injection. C) Regression: /health, /coach/proactive empty, email re-login, GET /chats all 200. No critical issues — main agent can summarize and finish."
   - agent: "testing"
     message: "VIRTUAL TUTOR BACKEND TESTING COMPLETE — 10/10 scenarios PASS against the production URL. (1) /api/chat: all 5 scenarios pass — long-study (3900s, is_studying=true) → break suggestion in IT; high screen_time (14400s, idle) → outdoor suggestion (passeggiata, aria aperta); math quiz request → AI engages with clarifying question; 2 base64 PNGs → AI describes both colored squares correctly; no user_context → 200 OK with tutor intro. (2) /api/coach/proactive: all 3 scenarios pass — inactive student → quiz invite ('mini-quiz'); long study (4000s) → 'pausa all'aria aperta'; 5h screen time → 'esci un po' e prendi una boccata d'aria fresca'. Suggestions are short Italian texts as specified. (3) Regression: GET /api/ and GET /api/health return 200. emergentintegrations LlmChat + Gemini 2.5-flash working end-to-end with images. No critical issues. Main agent can summarize and finish."

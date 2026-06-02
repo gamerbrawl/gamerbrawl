@@ -10,6 +10,14 @@ export interface AppUser {
   name: string;
   picture?: string | null;
   provider: 'email' | 'google' | 'apple';
+  avatar_id?: string | null;
+  school?: string | null;
+  class_year?: string | null;
+  age?: number | null;
+  city?: string | null;
+  favorite_subjects?: string[];
+  study_goals?: string | null;
+  onboarded?: boolean;
 }
 
 interface AuthContextValue {
@@ -19,6 +27,7 @@ interface AuthContextValue {
   signIn: (token: string, user: AppUser) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
+  updateUser: (u: AppUser) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -120,8 +129,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (token) await loadFromToken(token);
   }, [token, loadFromToken]);
 
+  const updateUser = useCallback((u: AppUser) => {
+    setUser(u);
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, signIn, signOut, refresh }}>
+    <AuthContext.Provider value={{ user, token, loading, signIn, signOut, refresh, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

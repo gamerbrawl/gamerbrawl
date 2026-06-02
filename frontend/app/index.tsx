@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/utils/AuthContext';
+import { getAvatarPreset } from '../src/utils/avatars';
 
 // Predefined apps to block (simulated)
 const AVAILABLE_APPS = [
@@ -313,24 +314,26 @@ export default function StudyTimer() {
           </View>
           <TouchableOpacity
             style={styles.profileButton}
-            onPress={() => {
-              if (Platform.OS === 'web') {
-                if (window.confirm('Vuoi disconnetterti?')) signOut();
-              } else {
-                Alert.alert('Profilo', user?.email || '', [
-                  { text: 'Annulla', style: 'cancel' },
-                  { text: 'Esci', style: 'destructive', onPress: () => signOut() },
-                ]);
-              }
-            }}
+            onPress={() => router.push('/profile')}
           >
-            {user?.picture ? (
-              <Image source={{ uri: user.picture }} style={styles.profileImage} />
-            ) : (
-              <Text style={styles.profileInitial}>
-                {(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}
-              </Text>
-            )}
+            {(() => {
+              const preset = getAvatarPreset(user?.avatar_id);
+              if (preset) {
+                return (
+                  <View style={[styles.profileButton, { backgroundColor: preset.bg }]}>
+                    <Ionicons name={preset.icon} size={22} color="#FFFFFF" />
+                  </View>
+                );
+              }
+              if (user?.picture) {
+                return <Image source={{ uri: user.picture }} style={styles.profileImage} />;
+              }
+              return (
+                <Text style={styles.profileInitial}>
+                  {(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}
+                </Text>
+              );
+            })()}
           </TouchableOpacity>
         </View>
 

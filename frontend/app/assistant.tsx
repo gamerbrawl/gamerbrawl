@@ -20,8 +20,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth, authHeaders } from '../src/utils/AuthContext';
+import { getAvatarPreset } from '../src/utils/avatars';
 
 const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
 const MAX_IMAGES = 20;
@@ -152,6 +153,7 @@ const WELCOME_MESSAGE: Message = {
 
 export default function Assistant() {
   const params = useLocalSearchParams<{ prompt?: string }>();
+  const router = useRouter();
   const { token, user, signOut } = useAuth();
   const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE]);
   const [inputText, setInputText] = useState('');
@@ -499,11 +501,12 @@ export default function Assistant() {
           <View style={styles.drawerHeader}>
             <View style={styles.drawerUserBox}>
               <View style={styles.drawerAvatar}>
-                {user?.picture ? (
-                  <Image source={{ uri: user.picture }} style={styles.drawerAvatarImg} />
-                ) : (
-                  <Text style={styles.drawerAvatarText}>{(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}</Text>
-                )}
+                {(() => {
+                  const preset = getAvatarPreset(user?.avatar_id);
+                  if (preset) return <View style={[styles.drawerAvatar, { backgroundColor: preset.bg }]}><Ionicons name={preset.icon} size={22} color="#FFFFFF" /></View>;
+                  if (user?.picture) return <Image source={{ uri: user.picture }} style={styles.drawerAvatarImg} />;
+                  return <Text style={styles.drawerAvatarText}>{(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}</Text>;
+                })()}
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.drawerUserName} numberOfLines={1}>{user?.name || 'Utente'}</Text>
@@ -543,6 +546,11 @@ export default function Assistant() {
               </View>
             ))}
           </ScrollView>
+
+          <TouchableOpacity style={styles.logoutButton} onPress={() => { setDrawerOpen(false); router.push('/profile'); }}>
+            <Ionicons name="person-circle-outline" size={20} color="#A5B4FC" />
+            <Text style={[styles.logoutText, { color: '#A5B4FC' }]}>Profilo e impostazioni</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity style={styles.logoutButton} onPress={() => { setDrawerOpen(false); signOut(); }}>
             <Ionicons name="log-out-outline" size={20} color="#EF4444" />

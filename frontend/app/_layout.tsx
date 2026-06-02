@@ -62,6 +62,10 @@ function AuthGate() {
         name="login"
         options={{ href: null }}
       />
+      <Tabs.Screen
+        name="profile"
+        options={{ href: null }}
+      />
     </Tabs>
   );
 }

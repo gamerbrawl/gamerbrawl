@@ -84,6 +84,17 @@ class AppleSessionRequest(BaseModel):
     full_name: Optional[str] = None
 
 
+class UpdateProfileRequest(BaseModel):
+    name: Optional[str] = None
+    avatar_id: Optional[str] = None  # es. "owl", "rocket", "book", ...
+    school: Optional[str] = None
+    class_year: Optional[str] = None  # es. "3° Liceo Scientifico"
+    age: Optional[int] = None
+    city: Optional[str] = None
+    favorite_subjects: Optional[List[str]] = None
+    study_goals: Optional[str] = None
+
+
 class AuthResponse(BaseModel):
     token: str
     user: dict
@@ -125,6 +136,14 @@ def _public_user(user: dict) -> dict:
         'name': user.get('name'),
         'picture': user.get('picture'),
         'provider': user.get('provider'),
+        'avatar_id': user.get('avatar_id'),
+        'school': user.get('school'),
+        'class_year': user.get('class_year'),
+        'age': user.get('age'),
+        'city': user.get('city'),
+        'favorite_subjects': user.get('favorite_subjects') or [],
+        'study_goals': user.get('study_goals'),
+        'onboarded': bool(user.get('school') or user.get('class_year') or user.get('avatar_id')),
     }
 
 
@@ -203,6 +222,33 @@ def _build_context_block(ctx: Optional[UserContext]) -> str:
     if ctx.blocked_apps:
         lines.append(f"- App da evitare durante lo studio: {', '.join(ctx.blocked_apps)}")
     lines.append("")
+    return "\n".join(lines)
+
+
+def _build_user_profile_block(user: dict) -> str:
+    """Costruisce un blocco con dati profilo studente da inserire nel system prompt."""
+    if not user:
+        return ""
+    lines = []
+    name = user.get('name')
+    school = user.get('school')
+    class_year = user.get('class_year')
+    age = user.get('age')
+    city = user.get('city')
+    subjects = user.get('favorite_subjects') or []
+    goals = user.get('study_goals')
+
+    if any([school, class_year, age, city, subjects, goals]):
+        lines.append("")
+        lines.append("👤 PROFILO STUDENTE (usalo per personalizzare le tue risposte):")
+        if name: lines.append(f"- Nome: {name}")
+        if age: lines.append(f"- Età: {age} anni")
+        if class_year: lines.append(f"- Classe: {class_year}")
+        if school: lines.append(f"- Scuola: {school}")
+        if city: lines.append(f"- Città: {city}")
+        if subjects: lines.append(f"- Materie preferite: {', '.join(subjects)}")
+        if goals: lines.append(f"- Obiettivi di studio: {goals}")
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -330,6 +376,29 @@ async def get_me(user: dict = Depends(get_current_user)):
     return {"user": _public_user(user)}
 
 
+@api_router.patch("/auth/profile")
+async def update_profile(req: UpdateProfileRequest, user: dict = Depends(get_current_user)):
+    updates: dict = {}
+    if req.name is not None: updates['name'] = req.name.strip()[:80]
+    if req.avatar_id is not None: updates['avatar_id'] = req.avatar_id.strip()[:32]
+    if req.school is not None: updates['school'] = req.school.strip()[:120]
+    if req.class_year is not None: updates['class_year'] = req.class_year.strip()[:60]
+    if req.age is not None:
+        if req.age < 5 or req.age > 99:
+            raise HTTPException(status_code=400, detail="Età non valida")
+        updates['age'] = req.age
+    if req.city is not None: updates['city'] = req.city.strip()[:80]
+    if req.favorite_subjects is not None:
+        updates['favorite_subjects'] = [s.strip()[:40] for s in req.favorite_subjects[:12] if s and s.strip()]
+    if req.study_goals is not None: updates['study_goals'] = req.study_goals.strip()[:500]
+    if not updates:
+        return {"user": _public_user(user)}
+    updates['updated_at'] = datetime.now(timezone.utc)
+    await db.users.update_one({'user_id': user['user_id']}, {'$set': updates})
+    fresh = await db.users.find_one({'user_id': user['user_id']}, {'_id': 0, 'password_hash': 0})
+    return {"user": _public_user(fresh or user)}
+
+
 @api_router.post("/auth/logout")
 async def logout(user: dict = Depends(get_current_user)):
     # Stateless JWT, basta che il client elimini il token. Endpoint per analytics future.
@@ -423,8 +492,8 @@ async def chat_with_ai(request: ChatRequest, user: dict = Depends(get_current_us
             }
             await db.chats.insert_one(chat_doc)
 
-        # System prompt + contesto
-        system_message = TUTOR_SYSTEM_PROMPT + _build_context_block(request.user_context)
+        # System prompt + profilo studente + contesto
+        system_message = TUTOR_SYSTEM_PROMPT + _build_user_profile_block(user) + _build_context_block(request.user_context)
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=chat_id,
