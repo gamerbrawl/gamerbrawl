@@ -86,13 +86,14 @@ class AppleSessionRequest(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     name: Optional[str] = None
-    avatar_id: Optional[str] = None  # es. "owl", "rocket", "book", ...
+    avatar_id: Optional[str] = None
     school: Optional[str] = None
-    class_year: Optional[str] = None  # es. "3° Liceo Scientifico"
+    class_year: Optional[str] = None
     age: Optional[int] = None
     city: Optional[str] = None
     favorite_subjects: Optional[List[str]] = None
     study_goals: Optional[str] = None
+    onboarding_completed: Optional[bool] = None
 
 
 class AuthResponse(BaseModel):
