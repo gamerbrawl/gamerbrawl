@@ -102,7 +102,200 @@
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
 
-user_problem_statement: "App di studio con timer per bloccare distrazioni, assistente AI (Gemini) come TUTOR VIRTUALE che parla con lo studente, analizza le sue abitudini di utilizzo del telefono, lo aiuta a gestire la giornata, propone quiz di ripasso scolastico e suggerisce attività all'aria aperta quando passa troppo tempo davanti allo schermo. Multi-image upload fino a 20 foto. Sistema punti +10 ogni 20 min."
+user_problem_statement: "App di studio con tutor virtuale AI (Gemini). Ora con registrazione utenti (Google OAuth, Apple Sign-In, Email/Password), cronologia chat persistente in MongoDB e drawer laterale per gestirla. Multi-image upload fino a 20. Sistema punti +10 ogni 20 min."
+
+backend:
+  - task: "API Health Check"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "GET /api/ returns welcome message, GET /api/health returns status"
+
+  - task: "Email Signup / Login (bcrypt + JWT)"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "NEW endpoints POST /api/auth/email/signup and POST /api/auth/email/login. Signup expects {email, password, name?}, returns {token, user}. Login expects {email, password}. Manual curl test passed with marco@example.com / test1234. Password must be >=6 chars. EmailStr validator rejects .test TLD (expected). Token is JWT signed with JWT_SECRET, 30 days TTL."
+      - working: true
+        agent: "testing"
+        comment: "PASS (all 5 scenarios). Fresh signup with tutor_test_user_<uniq>@example.com → 200 with {token, user} (user_id, email, name, provider='email'). Login same creds → 200 with new JWT. Login wrong password → 401 'Email o password non corretti'. Duplicate signup → 400 'Esiste già un account con questa email'. Weak password (5 chars) → 400 'La password deve essere di almeno 6 caratteri'. JWT issued correctly (HS256, ~30d exp)."
+
+  - task: "Google OAuth Session Exchange"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "NEW endpoint POST /api/auth/google/session: takes Emergent session_id, calls demobackend.emergentagent.com/auth/v1/env/oauth/session-data, upserts user by email, returns our JWT. Test by simulating a fake session_id (expect 401)."
+      - working: true
+        agent: "testing"
+        comment: "PASS: POST /api/auth/google/session with {session_id:'fake_session_xxx'} → 401 'Sessione Google non valida' (correctly forwarded the rejection from demobackend.emergentagent.com). Happy-path with a real Emergent session_id not testable in this environment (would require a real OAuth callback) but error handling and routing are verified."
+
+  - task: "Apple Sign-In Session"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "NEW endpoint POST /api/auth/apple/session: decodes Apple identity_token (without sig verification for MVP), takes email/full_name from JWT or request body, upserts user. Test by sending an invalid JWT (should fail gracefully)."
+      - working: true
+        agent: "testing"
+        comment: "PASS: POST /api/auth/apple/session with {identity_token:'not_a_jwt'} → 400 'Errore login Apple: Not enough segments' (graceful handling, no 500). Happy-path with real Apple identity_token not testable here."
+
+  - task: "Auth Me + Logout"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "GET /api/auth/me with Bearer token returns user. POST /api/auth/logout is stateless (token cleared client-side). Both require Authorization: Bearer. Without token → 401. With invalid token → 401."
+      - working: true
+        agent: "testing"
+        comment: "PASS (3 scenarios). GET /api/auth/me with valid Bearer T2 → 200 returning {user:{user_id,email,name,picture,provider}}. No Authorization header → 401 'Token mancante'. Bearer invalidtoken → 401 'Token non valido o scaduto'. password_hash correctly stripped from response."
+
+  - task: "Chat History CRUD (per user)"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "NEW endpoints (require auth): GET /api/chats (list user's chats), POST /api/chats (create empty chat), GET /api/chats/{chat_id}/messages (messages + chat), DELETE /api/chats/{chat_id} (delete chat + messages). Test full lifecycle: signup → send 2 messages via /api/chat → list chats (1 expected) → get messages (4 expected: 2 user + 2 assistant) → delete chat → list (0 expected)."
+      - working: true
+        agent: "testing"
+        comment: "PASS (full lifecycle). POST /api/chats (with Bearer T2) → 200 {chat_id, title='Nuova chat', message_count:0}. GET /api/chats lists the new chat. After /api/chat exchanges, GET /api/chats/{C1}/messages → 200 with chat info + exactly 4 messages in chronological order with roles ['user','assistant','user','assistant']. DELETE /api/chats/{C1} → 200 {ok:true}. Subsequent GET /api/chats/{C1}/messages → 404 'Chat non trovata'. User scoping verified (chat_id always queried with user_id filter)."
+
+  - task: "Chat API as Virtual Tutor with chat_id + auth"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS (previous version): All 5 scenarios tested - text/context/images/quiz."
+      - working: "NA"
+        agent: "main"
+        comment: "BREAKING CHANGE: /api/chat now REQUIRES auth (Bearer token), accepts chat_id (optional, auto-created if missing) instead of session_id. Saves both user and assistant messages to MongoDB collection 'messages'. Updates chat title from first user message. Test: send text message → verify response + chat_id; send follow-up with same chat_id → verify same chat; send without token → 401."
+      - working: true
+        agent: "testing"
+        comment: "PASS (4 scenarios). POST /api/chat with Bearer T2 and {message:'Ciao tutor!', user_context:null} → 200 with {response, chat_id, chat_title='Ciao tutor!'} - title correctly derived from first user message via _generate_title. Follow-up POST /api/chat with same chat_id and {message:'Come stai?'} → 200 returning the SAME chat_id (C1), confirming chat continuity. After exchanges: messages collection has 4 docs (user+assistant pairs). POST /api/chat WITHOUT Authorization header → 401 'Token mancante'. Gemini 2.5-flash via emergentintegrations responding correctly."
+
+  - task: "Proactive Coach Endpoint"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS: 3 scenarios - inactive/long study/high screen time. Public endpoint (no auth)."
+
+frontend:
+  - task: "Login Screen (Google + Apple + Email)"
+    implemented: true
+    working: "NA"
+    file: "app/login.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Manual web test: signup/login with email works end-to-end. Google button redirects to auth.emergentagent.com (web flow). Apple button shows '(solo iPhone)' on non-iOS and alerts if pressed."
+
+  - task: "AuthGate + AuthContext"
+    implemented: true
+    working: "NA"
+    file: "app/_layout.tsx, src/utils/AuthContext.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Root layout wraps everything in AuthProvider. AuthGate shows loading spinner, then LoginScreen if !user, else Tabs. Token stored in expo-secure-store (mobile) / localStorage (web). On web, processes session_id from URL on mount for Google OAuth callback."
+
+  - task: "Home Screen with User Header"
+    implemented: true
+    working: "NA"
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Header shows 'Ciao {firstName} 👋' + avatar circle (picture or initial). Tap avatar → confirm logout."
+
+  - task: "Assistant Screen with Drawer (chat history)"
+    implemented: true
+    working: "NA"
+    file: "app/assistant.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Header has hamburger menu (left) + new-chat icon (right). Drawer slides from left with: user info, 'Nuova chat' button, chat list (with delete), Logout. Each chat tap loads its messages. New chat resets state. Auto-prompts via ?prompt=quiz/pausa still work."
+
+metadata:
+  created_by: "main_agent"
+  version: "3.0"
+  test_sequence: 3
+  run_ui: false
+
+test_plan:
+  current_focus: []
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "MVP implemented with study timer, AI assistant with Gemini, and points system. Backend chat API works with text. Please test image analysis capability with base64 images. Read /app/image_testing.md for image testing guidelines."
+  - agent: "testing"
+    message: "BACKEND TESTING COMPLETE: All API endpoints tested successfully. Fixed critical bug in image API (image_contents -> file_contents parameter). Health endpoints working (GET /api/, GET /api/health). Chat API working for both text and image analysis with Gemini 2.5-flash. All high priority backend tasks are now working. Ready for main agent to summarize and finish."
+  - agent: "main"
+    message: "MAJOR UPDATE - Virtual Tutor: Backend /api/chat now expects images_base64 (List, max 20) and user_context (UserContext model). New system prompt transforms AI into a proactive virtual tutor. Added new endpoint /api/coach/proactive for short personalized suggestions."
+  - agent: "testing"
+    message: "Tutor backend PASS (8/8). All scenarios green."
+  - agent: "main"
+    message: "MAJOR UPDATE v3 - Authentication & Chat History (see prior message for full request)."
+  - agent: "testing"
+    message: "AUTH + CHAT HISTORY BACKEND TESTING COMPLETE — 21/21 scenarios PASS against https://study-ai-hub-69.preview.emergentagent.com/api. AUTH: (1) signup new email tutor_test_user_<uniq>@example.com → 200 with {token, user}; (2) login same → 200 new JWT; (3) login wrong pw → 401; (4) duplicate signup → 400; (5) password 5 chars → 400 'almeno 6 caratteri'; (6) /auth/me valid Bearer → 200 with user; (7) /auth/me no header → 401; (8) /auth/me invalid token → 401; (9) google/session fake → 401; (10) apple/session 'not_a_jwt' → 400 (graceful). CHAT HISTORY: (11) POST /chats → new chat 'Nuova chat'; (12) GET /chats lists it; (13) POST /chat 'Ciao tutor!' → new chat_id C1 + title derived 'Ciao tutor!' + Gemini response; (14) POST /chat with C1 'Come stai?' → same chat_id; (15) GET /chats/C1/messages → chat + 4 msgs chronological roles [user,assistant,user,assistant]; (16) DELETE /chats/C1 → {ok:true}; (17) GET messages after delete → 404; (18) POST /chat no auth → 401. REGRESSIONS: (19) GET /api/ → 200; (20) GET /api/health → 200; (21) POST /coach/proactive empty ctx → 200 with Italian suggestion. No critical issues. Main agent can summarize and finish backend work."\n\nBACKEND CHANGES:\n1. New auth endpoints: /api/auth/email/{signup,login}, /api/auth/google/session, /api/auth/apple/session, /api/auth/me, /api/auth/logout\n2. JWT tokens (HS256, 30d TTL) issued. Bearer authentication.\n3. MongoDB user collection with unique email index. bcrypt password hashing.\n4. Chat endpoints (all require auth): GET /api/chats, POST /api/chats, GET /api/chats/{id}/messages, DELETE /api/chats/{id}\n5. BREAKING: /api/chat now requires Bearer token + chat_id (optional). Returns {response, chat_id, chat_title}. Saves both user and assistant messages to 'messages' collection.\n\nPLEASE TEST in this order:\n1. POST /api/auth/email/signup with {email: 'tutor_test_user@example.com', password: 'test1234', name: 'Test'} → expect 200 with {token, user}\n2. POST /api/auth/email/login with same credentials → 200 + new token\n3. Login with wrong password → 401\n4. Signup duplicate email → 400\n5. Signup with weak password (5 chars) → 400\n6. GET /api/auth/me with valid token → 200 + user info\n7. GET /api/auth/me without token → 401\n8. GET /api/auth/me with invalid token → 401\n9. POST /api/auth/google/session with fake session_id → 401\n10. POST /api/auth/apple/session with invalid JWT → 400\n11. POST /api/chats with token → returns new chat\n12. GET /api/chats with token → list of chats\n13. POST /api/chat with token + text 'Ciao' → returns response + chat_id\n14. POST /api/chat with same chat_id + 'Come stai?' → continues same chat\n15. GET /api/chats/{chat_id}/messages → returns 4 messages\n16. DELETE /api/chats/{chat_id} → 200\n17. GET /api/chats/{chat_id}/messages after delete → 404\n18. POST /api/chat WITHOUT token → 401\n\nIMPORTANT: use real-looking emails (NOT .test TLD - email-validator rejects them).\nTest credentials in /app/memory/test_credentials.md"
 
 backend:
   - task: "API Health Check"

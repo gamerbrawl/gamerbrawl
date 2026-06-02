@@ -11,11 +11,13 @@ import {
   Platform,
   AppState,
   AppStateStatus,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
+import { useAuth } from '../src/utils/AuthContext';
 
 // Predefined apps to block (simulated)
 const AVAILABLE_APPS = [
@@ -46,6 +48,7 @@ const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
 export default function StudyTimer() {
   const router = useRouter();
+  const { user, signOut } = useAuth();
   const [isStudying, setIsStudying] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [points, setPoints] = useState(0);
@@ -302,8 +305,33 @@ export default function StudyTimer() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>StudyFocus</Text>
-          <Text style={styles.subtitle}>Concentrati sullo studio</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>StudyFocus</Text>
+            <Text style={styles.subtitle}>
+              {user?.name ? `Ciao ${user.name.split(' ')[0]} 👋` : 'Concentrati sullo studio'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.profileButton}
+            onPress={() => {
+              if (Platform.OS === 'web') {
+                if (window.confirm('Vuoi disconnetterti?')) signOut();
+              } else {
+                Alert.alert('Profilo', user?.email || '', [
+                  { text: 'Annulla', style: 'cancel' },
+                  { text: 'Esci', style: 'destructive', onPress: () => signOut() },
+                ]);
+              }
+            }}
+          >
+            {user?.picture ? (
+              <Image source={{ uri: user.picture }} style={styles.profileImage} />
+            ) : (
+              <Text style={styles.profileInitial}>
+                {(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
 
         {/* Points Display */}
@@ -496,7 +524,21 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
+  profileButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#6366F1',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  profileImage: { width: 44, height: 44 },
+  profileInitial: { color: '#FFFFFF', fontWeight: '700', fontSize: 18 },
   title: {
     fontSize: 32,
     fontWeight: 'bold',

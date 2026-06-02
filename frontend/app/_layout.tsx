@@ -1,14 +1,29 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Platform } from 'react-native';
+import { StyleSheet, View, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AuthProvider, useAuth } from '../src/utils/AuthContext';
+import LoginScreen from './login';
 
-export default function Layout() {
+function AuthGate() {
+  const { user, loading } = useAuth();
   const insets = useSafeAreaInsets();
+
+  if (loading) {
+    return (
+      <View style={styles.loadingScreen}>
+        <ActivityIndicator size="large" color="#6366F1" />
+      </View>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen />;
+  }
+
   const bottomInset = insets.bottom || 0;
-  // Su web non c'è inset, su mobile rispettiamo l'home indicator
-  const extraBottom = Platform.OS === 'web' ? 16 : Math.max(bottomInset, 12);
+  const extraBottom = bottomInset > 0 ? bottomInset : 14;
   const tabBarHeight = 60 + extraBottom;
 
   return (
@@ -23,7 +38,6 @@ export default function Layout() {
         tabBarActiveTintColor: '#6366F1',
         tabBarInactiveTintColor: '#9CA3AF',
         tabBarLabelStyle: styles.tabBarLabel,
-        tabBarIconStyle: styles.tabBarIcon,
       }}
     >
       <Tabs.Screen
@@ -44,7 +58,19 @@ export default function Layout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="login"
+        options={{ href: null }}
+      />
     </Tabs>
+  );
+}
+
+export default function Layout() {
+  return (
+    <AuthProvider>
+      <AuthGate />
+    </AuthProvider>
   );
 }
 
@@ -61,7 +87,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 4,
   },
-  tabBarIcon: {
-    marginBottom: -2,
+  loadingScreen: {
+    flex: 1,
+    backgroundColor: '#0F172A',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });
